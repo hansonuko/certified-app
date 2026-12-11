@@ -37,8 +37,8 @@ export default async function PricingPage() {
           <p className="text-certified-muted">per certificate issued (or the local-currency equivalent elsewhere in Africa)</p>
         </div>
         <p className="text-sm text-certified-ink">
-          Top up a certificate-credit balance in your dashboard via Flutterwave or Paystack, and one credit is spent
-          per certificate — single-entry or bulk CSV cohorts alike. Volume discounts apply automatically:
+          Top up a certificate-credit balance in your dashboard via Paystack, and one credit is spent per certificate
+          — single-entry or bulk CSV cohorts alike. Volume discounts apply automatically:
         </p>
         <ul className="flex flex-col gap-2 text-sm text-certified-ink">
           <li>&bull; 1 credit — &#8358;1,000/credit</li>

@@ -8,6 +8,7 @@ import {
   type BuyCreditsState,
 } from './actions';
 import { getMobileMoneyNetworksForCountry, USSD_BANKS } from '@/lib/payments/flutterwave-options';
+import { FLUTTERWAVE_ENABLED } from '@/lib/payments/flutterwave-availability';
 
 const QUICK_AMOUNTS = [1, 10, 20, 50];
 
@@ -82,19 +83,21 @@ export function BuyCreditsForm({ initialQuantity = 20, orgCountry = null }: { in
         />
       </label>
 
-      <fieldset className="flex flex-col gap-1 text-sm text-certified-ink">
-        <legend className="mb-1">Payment provider</legend>
-        <label className="flex items-center gap-2">
-          <input type="radio" checked={provider === 'paystack'} onChange={() => setProvider('paystack')} />
-          Paystack
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="radio" checked={provider === 'flutterwave'} onChange={() => setProvider('flutterwave')} />
-          Flutterwave
-        </label>
-      </fieldset>
+      {FLUTTERWAVE_ENABLED ? (
+        <fieldset className="flex flex-col gap-1 text-sm text-certified-ink">
+          <legend className="mb-1">Payment provider</legend>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={provider === 'paystack'} onChange={() => setProvider('paystack')} />
+            Paystack
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={provider === 'flutterwave'} onChange={() => setProvider('flutterwave')} />
+            Flutterwave
+          </label>
+        </fieldset>
+      ) : null}
 
-      {provider === 'paystack' ? (
+      {!FLUTTERWAVE_ENABLED || provider === 'paystack' ? (
         <form action={paystackAction} className="flex flex-col gap-3">
           <input type="hidden" name="quantity" value={quantity} />
           {paystackState && 'error' in paystackState ? <p className="text-sm text-certified-danger">{paystackState.error}</p> : null}

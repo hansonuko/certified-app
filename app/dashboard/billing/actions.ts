@@ -13,6 +13,7 @@ import { createDirectCharge, type FlutterwavePaymentMethod } from '@/lib/payment
 import { createVirtualAccount } from '@/lib/payments/flutterwave-virtual-accounts';
 import { isKnownMobileMoneyNetwork, isKnownUssdBankCode } from '@/lib/payments/flutterwave-options';
 import { confirmFlutterwaveChargeByReference } from '@/lib/payments/confirm';
+import { FLUTTERWAVE_ENABLED } from '@/lib/payments/flutterwave-availability';
 
 export type BuyCreditsState = { error: string } | { instructions: string } | null;
 
@@ -181,6 +182,8 @@ function methodMatchesCurrency(method: FlutterwavePaymentMethod, currency: strin
  * other two methods carry no card-equivalent secret.
  */
 export async function initiateFlutterwaveCharge(_prev: BuyCreditsState, formData: FormData): Promise<BuyCreditsState> {
+  if (!FLUTTERWAVE_ENABLED) return { error: 'Flutterwave is temporarily unavailable. Please use Paystack.' };
+
   const { orgId } = await requireApprovedIssuerSession();
   const supabase = await createClient();
   const admin = createAdminClient();
@@ -262,6 +265,8 @@ export async function initiateFlutterwaveCharge(_prev: BuyCreditsState, formData
  * pending until staff manually adjust it (/staff/finance/wallets).
  */
 export async function initiateFlutterwaveVirtualAccount(_prev: BuyCreditsState, formData: FormData): Promise<BuyCreditsState> {
+  if (!FLUTTERWAVE_ENABLED) return { error: 'Flutterwave is temporarily unavailable. Please use Paystack.' };
+
   const { orgId } = await requireApprovedIssuerSession();
   const supabase = await createClient();
 
