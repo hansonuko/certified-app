@@ -10,6 +10,7 @@ import type { TemplateId } from '@/lib/certificates/templates';
 import type { BrandConfig } from '@/lib/certificates/types';
 import { generateClaimToken, claimTokenExpiresAt } from '@/lib/trainees/claim-token';
 import { claimProfileEmail } from '@/lib/email/claim-templates';
+import { certificateIssuedEmail } from '@/lib/email/certificate-templates';
 import { sendEmail } from '@/lib/email/send';
 
 export type IssueFormState = { error: string } | null;
@@ -145,6 +146,20 @@ export async function issueCertificate(_prev: IssueFormState, formData: FormData
   });
 
   if ('error' in result) return { error: result.error };
+
+  // Best-effort, same as the claim-link email above — a notification-send
+  // failure shouldn't undo an otherwise-successful issuance.
+  if (email) {
+    const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/verify/${result.publicId}`;
+    try {
+      await sendEmail({
+        to: email,
+        ...certificateIssuedEmail({ traineeName: fullName, orgName: org.display_name, programTitle: program.title, verifyUrl }),
+      });
+    } catch (err) {
+      console.error('Certificate-issued email failed to send:', err);
+    }
+  }
 
   redirect(`/dashboard/certificates/${result.certificateId}`);
 }
