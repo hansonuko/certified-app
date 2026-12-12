@@ -14,7 +14,12 @@ same day: Paystack went live, and production was redeployed** — see §27.
 don't assume that stays true next session without checking — same rule as
 always. **Update, same day: real Upstash rate limiting configured, a
 fail-open hardening fix added, merged (PR #67) and deployed to
-production** — see §29.
+production** — see §29. **Update, same day: pricing page Naira-sign fix
+(PR #69) and a site-wide dark-mode form-control contrast fix (PR #70),
+both merged and live** — see §30, which also surfaces that Vercel
+auto-deploys `main` to production on every push, contradicting CLAUDE.md
+rule #2's "auto-deploy disabled" assumption — needs a decision, not yet
+resolved.
 
 ---
 
@@ -310,7 +315,19 @@ Picked up from a direct user report: in dark mode, text boxes and "selection box
 
 **Still open:**
 1. Staff console wasn't visually confirmed directly (no staff login credentials available) — worth a quick look next time someone's signed into `/staff/*` in dark mode, though no code difference is expected.
-2. Not deployed yet.
+2. ~~Not deployed yet~~ — **deployed, but not by anyone running `vercel --prod`.** See the update below: this surfaced that Vercel auto-deploys this project to production on every push to `main`, contradicting CLAUDE.md rule #2's assumption that auto-deploy is disabled.
+
+**Update, same day — deployed, and a real discrepancy with CLAUDE.md found.** The user reported seeing the fix live and asked for the docs to be updated on that assumption. Verified rather than taken on faith: the live production CSS (`https://certifiedafrica.online`) already contains `color-scheme:dark`/`color-scheme:light`, and `gh api repos/hansonuko/certified-app/commits/dac958d/status` (the exact PR #70 merge commit) shows a GitHub "Vercel" status check pointing at `dpl_2JkTJSTLbxYewm48KGxqHZ8pFxEF` — the identical deployment ID `vercel inspect` shows is the current production deployment aliased to `certifiedafrica.online`. Nobody ran `npx vercel --prod` for this one — **this confirms Vercel's GitHub integration auto-deploys every push to `main` straight to production**, not just preview environments.
+
+This directly contradicts `CLAUDE.md` rule #2 ("Vercel's setup must have auto-deploy on push disabled... Never deploy as a routine part of finishing a task. Deploy only when explicitly asked"). Whatever the Vercel project's "Ignored Build Step"/Git integration setting actually is, it is not doing what that rule assumes — every PR merge to `main` from here forward is a production deploy whether or not anyone asks for one. Flagged to the user rather than silently either (a) editing CLAUDE.md's rule to match reality, or (b) changing the Vercel project setting to match the rule — that's a real decision (does the user want auto-deploy, now that direct-merge-after-checks is the policy, or do they want it actually disabled as originally intended) and not mine to make unilaterally.
+
+**Still open:**
+1. Decide and act: either disable auto-deploy on the Vercel project (Ignored Build Step) to match CLAUDE.md as written, or update CLAUDE.md rule #2 to reflect that merging to `main` now is a deploy.
+2. Every merge across this session (PRs #67–#70) may have auto-deployed to production *before* any manual `vercel --prod` call this session also ran — harmless here since the manual deploys were redundant re-deploys of the same already-live commit, but worth knowing: recent "deployed via `npx vercel --prod`" notes elsewhere in this doc may have been confirming an already-live state rather than the thing that made it live.
+
+---
+
+## 1. Where things stand
 
 | Phase | Status | PR | Notes |
 |---|---|---|---|
