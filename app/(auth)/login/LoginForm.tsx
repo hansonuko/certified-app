@@ -85,9 +85,6 @@ export function LoginForm() {
           Sign up
         </Link>
       </p>
-      <p className="text-xs text-certified-muted">
-        Staff member? <Link href="/staff/login" className="underline">Staff sign in</Link>
-      </p>
     </main>
   );
 }
