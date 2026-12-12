@@ -12,9 +12,9 @@ merged on top of it (PRs #56–#63) — see §26 for that account. **Update,
 same day: Paystack went live, and production was redeployed** — see §27.
 `main` and production are now in sync as of this deploy (`597ae2a`), but
 don't assume that stays true next session without checking — same rule as
-always. **Update, same day: real Upstash rate limiting configured and a
-fail-open hardening fix added** (branch `rate-limit-fail-open-and-upstash`,
-not yet a PR) — see §29.
+always. **Update, same day: real Upstash rate limiting configured, a
+fail-open hardening fix added, merged (PR #67) and deployed to
+production** — see §29.
 
 ---
 
@@ -261,7 +261,7 @@ Picked up directly from the user asking to "check on" the long-flagged `CRON_SEC
 
 ---
 
-## 29. Upstash rate limiting configured; rate-limiter fail-open hardening (branch `rate-limit-fail-open-and-upstash`, not yet a PR)
+## 29. Upstash rate limiting configured; rate-limiter fail-open hardening (PR #67, merged + deployed)
 
 Picked up from a direct user question about what happens if Upstash's own quota is exhausted, which surfaced a real gap, plus a follow-up request to configure Upstash for real (the user had already logged into the Upstash console). The user had initially asked about swapping Upstash for a Cloudflare Worker over "a rate limiting issue" — investigating that turned up the actual story below, and Upstash (already the architecture's intended backing store per `docs/blueprint.md` §8, and already behind a swappable `RateLimiter` interface) remained the right call rather than standing up a second service.
 
@@ -277,9 +277,13 @@ Picked up from a direct user question about what happens if Upstash's own quota 
 
 **Verified:** `npx tsc --noEmit`, `npm run build`, `npm test` (20/20) all clean. Upstash connectivity confirmed with a real, safe `redis.ping()` → `PONG` via a throwaway `tsx` script (deleted immediately after, same disposable-script pattern as every other credential-verification step in this project) — costs one command against the free tier's 500K/month quota (the console's own plan page shows the current free-tier numbers: 500K commands/month, 10GB bandwidth, 250MB storage — worth correcting against `docs/build-phases.md`'s Phase 0 table, which still says "10k commands/day" from whenever that was written). No end-to-end test of the real sliding-window limiter against production traffic yet — that only happens once this is actually deployed and `/verify`/contact see real requests.
 
+**Update, same session — landed and deployed.** PR #67 merged (`6d506ce`) after Vercel's own PR checks passed, same direct-merge policy as §28/PR #65.
+
+**Vercel — stale env vars replaced, not just added.** `vercel env ls` turned up `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` already set on Production + Preview, but **97 days old** — long predating this session's work, almost certainly leftover from whenever the original (now auto-deleted) "amusing-terrier" database was created, never actually wired into any code path until today. Removed and re-added rather than left in place (Vercel has no "update" env var op), same Bash `printf` discipline as §22/§27 (not PowerShell string-literal piping, which prepends a UTF-8 BOM) — each removal required Vercel CLI's own destructive-action confirmation. Deployed `main` (`6d506ce`) via `npx vercel --prod` → `https://certifiedafrica.online`. Smoke-checked: `/`, `/login`, `/staff/login`, `/verify`, `/pricing`, `/contact` all 200; `/dashboard/billing` 307 (expected unauthenticated redirect).
+
 **Still open:**
-1. Not deployed — this is local + `.env.local` only. Vercel's Production/Preview env vars don't have `UPSTASH_REDIS_REST_URL`/`TOKEN` yet, and the branch isn't merged or deployed.
-2. The free-tier auto-delete behavior that killed the original database is still a standing risk: if this new `certified-africa` database goes 14 days without a real command (i.e., before this reaches production and starts serving real `/verify`/contact traffic), Upstash will delete it again. Worth deploying this reasonably soon rather than letting it sit, or at least being aware of the clock.
+1. No real end-to-end test of the sliding-window limiter against actual production traffic yet — only the safe `PING` pre-deploy (above) and the route-level smoke checks (200s, not a burst-traffic test). The first real burst of `/verify` or contact-form traffic is the true test.
+2. The free-tier 14-day auto-delete risk (what killed the original database) is now moot in the near term — this is live and will see real traffic — but worth remembering if a future database for a different purpose sits unused.
 3. `docs/build-phases.md` Phase 0's Upstash free-tier figure ("10k commands/day") is stale against what the console shows now (500K/month) — cosmetic, not corrected in this pass.
 4. The Cloudflare Worker alternative the user originally asked about was not built — Upstash remains the simpler, already-architected choice (one HTTP call, no second deployed service) unless a future need (e.g., edge-level blocking before requests reach Vercel at all) makes Cloudflare's own Rate Limiting Rules product worth revisiting, which would only apply if the domain's main DNS records are proxied through Cloudflare, not Upstash's replacement.
 
