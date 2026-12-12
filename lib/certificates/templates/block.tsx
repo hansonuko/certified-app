@@ -6,12 +6,15 @@ import { GoldSeal } from '../GoldSeal';
 import { VerificationQr } from '../VerificationQr';
 import { Signature } from '../Signature';
 import { IssuerLogo } from '../IssuerLogo';
+import { readableTextColor, readableMutedTextColor } from '../contrast';
 import { PAGE_WIDTH, PAGE_HEIGHT, TemplateProps } from '../types';
 
 const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d.distinction].filter(Boolean).join('   ·   ');
 
 // "Block" (T03) — solid brand-color panel occupies the right third, content in the open two-thirds.
 export function BlockCertificate({ brand, data }: TemplateProps) {
+  const panelText = readableTextColor(brand.primaryColor);
+  const panelMutedText = readableMutedTextColor(brand.primaryColor);
   return (
     <Document>
       <Page size={{ width: PAGE_WIDTH, height: PAGE_HEIGHT }} style={{ fontFamily: SANS }}>
@@ -19,13 +22,13 @@ export function BlockCertificate({ brand, data }: TemplateProps) {
           {brand.logoUrl ? (
             <IssuerLogo logoUrl={brand.logoUrl} size={40} />
           ) : (
-            <View style={{ width: 40, height: 40, backgroundColor: '#fff', opacity: 0.9 }} />
+            <View style={{ width: 40, height: 40, backgroundColor: panelText, opacity: 0.9 }} />
           )}
-          <Text style={{ color: '#fff', fontWeight: 700, fontSize: 23, marginTop: 20 }}>{brand.issuerName}</Text>
-          {brand.issuerTagline ? <Text style={{ color: '#E6E6E6', fontSize: 12, marginTop: 8, lineHeight: 1.6 }}>{brand.issuerTagline}</Text> : null}
-          <View style={{ marginTop: 56, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.25)', borderTopStyle: 'solid', paddingTop: 20 }}>
-            <Signature signatureImageUrl={brand.signatureImageUrl} signatoryName={brand.signatoryName} color="#fff" fontSize={17} />
-            <Text style={{ fontSize: 10, color: '#E6E6E6', marginTop: 4 }}>{brand.signatoryTitle}</Text>
+          <Text style={{ color: panelText, fontWeight: 700, fontSize: 23, marginTop: 20 }}>{brand.issuerName}</Text>
+          {brand.issuerTagline ? <Text style={{ color: panelMutedText, fontSize: 12, marginTop: 8, lineHeight: 1.6 }}>{brand.issuerTagline}</Text> : null}
+          <View style={{ marginTop: 56, borderTopWidth: 1, borderTopColor: panelText === '#FFFFFF' ? 'rgba(255,255,255,0.25)' : 'rgba(15,23,42,0.2)', borderTopStyle: 'solid', paddingTop: 20 }}>
+            <Signature signatureImageUrl={brand.signatureImageUrl} signatoryName={brand.signatoryName} color={panelText} fontSize={17} />
+            <Text style={{ fontSize: 10, color: panelMutedText, marginTop: 4 }}>{brand.signatoryTitle}</Text>
           </View>
         </View>
         <Text style={{ position: 'absolute', left: 72, top: 96, color: '#0F2340', fontSize: 19, fontWeight: 700 }}>CERTIFICATE OF COMPLETION</Text>
