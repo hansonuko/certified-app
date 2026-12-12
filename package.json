@@ -21,6 +21,8 @@
     "@react-pdf/renderer": "^4.9.0",
     "@supabase/ssr": "^0.12.6",
     "@supabase/supabase-js": "^2.115.0",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
     "altcha": "^3.2.2",
     "altcha-lib": "^2.4.0",
     "cloudinary": "^2.11.0",
