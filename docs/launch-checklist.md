@@ -115,11 +115,11 @@ scratch:
 - A real live Flutterwave test — card, mobile money, USSD, Opay,
   bank_account, and virtual account, one real attempt each — has never
   happened for any of them (§20, §24, §25).
-- ~~Upstash rate limiting still unconfigured~~ — **configured 2026-12-12**
-  (§29). Real Upstash now backs `/verify` and the contact relay in
-  production (gated on `NODE_ENV === 'production'`, same as Resend); local
-  dev/test still uses the in-memory limiter. Not yet deployed — see §29's
-  still-open list before assuming this is live on Vercel.
+- ~~Upstash rate limiting still unconfigured~~ — **configured and deployed
+  2026-12-12** (§29, PR #67). Real Upstash now backs `/verify` and the
+  contact relay in production (gated on `NODE_ENV === 'production'`, same
+  as Resend); local dev/test still uses the in-memory limiter. No real
+  burst-traffic test against it yet — see §29's still-open list.
 - `/staff/revocations`, `/staff/moderation`, `/staff/support` — none of
   the staff moderation/support surfaces exist yet (§3 item 4).
 
