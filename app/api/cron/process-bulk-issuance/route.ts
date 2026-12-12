@@ -17,17 +17,20 @@ import { advanceJob, pickNextPendingJobId } from '@/lib/bulk-issuance/processor'
 //
 // Protected by CRON_SECRET (.env.example) — Vercel automatically sends
 // `Authorization: Bearer <CRON_SECRET>` on its own Cron invocations once
-// that env var is set on the project; this route rejects anything else, so
-// it can't be used by an outsider to trigger privileged issuance work.
+// that env var is set on the project. Fails closed, same discipline as
+// app/api/webhooks/flutterwave's unset-secret handling: if CRON_SECRET
+// isn't configured, every request is rejected rather than the auth check
+// silently no-op'ing — this route triggers real certificate issuance
+// (spends org credits, sends real emails) on whatever job happens to be
+// oldest-pending, so it must never be reachable by an unauthenticated
+// outsider, including by misconfiguration.
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (secret) {
-    const authHeader = request.headers.get('authorization');
-    if (authHeader !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  const authHeader = request.headers.get('authorization');
+  if (!secret || authHeader !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   const admin = createAdminClient();

@@ -5,16 +5,14 @@ verified, what's still open. Read this alongside `docs/build-phases.md`
 (the plan) before starting a new phase; this doc is the "what actually
 happened" complement to that plan.
 
-**Last updated:** 2026-12-12 — **`main` now sits at `be3bd72` (PR #63)** —
-§25's `brand-refresh-and-flutterwave-methods` branch merged as PR #55 since
-the last update, and a full new session's worth of work has merged on top
-of it (PRs #56–#63) — see §26 for the complete account. **Vercel has
-deliberately NOT been redeployed** — the user explicitly asked to hold the
-deploy until the next session, so `main` is now well ahead of whatever's
-currently live on `certified-app-lime.vercel.app`. Next session: don't
-deploy as a side effect of anything else, and don't assume "finished on
-`main`" means "live" — confirm with the user first, same as always, but
-especially now given the gap.
+**Last updated:** 2026-12-12 — **`main` now sits at `597ae2a` (PR #64,
+docs-only)**. §25's `brand-refresh-and-flutterwave-methods` branch merged
+as PR #55 since the prior update, and a full session's worth of work
+merged on top of it (PRs #56–#63) — see §26 for that account. **Update,
+same day: Paystack went live, and production was redeployed** — see §27.
+`main` and production are now in sync as of this deploy (`597ae2a`), but
+don't assume that stays true next session without checking — same rule as
+always.
 
 ---
 
@@ -205,10 +203,59 @@ One continuous session, eight merged PRs, touching almost every corner of the pr
 **Verified, cumulatively, across all of the above:** `npx tsc --noEmit` clean after every single change (checked constantly, not just at the end). Every live-infrastructure claim above was independently confirmed via a real API call or a real rendered artifact, not assumed — Cloudinary upload, Resend domain verification + real delivered sends, Supabase SMTP + a real delivered signup email, the signup-bonus credit grant at two different configured amounts, the certificate PDF contrast fix. Every disposable test account/org/trainee/certificate/Cloudinary asset created along the way was deleted afterward — nothing live was left behind except the intentional, durable config changes (the Resend domain, the Supabase SMTP settings, the 9 dashboard email templates, `platform_settings` row).
 
 **Still open, not silently dropped:**
-1. **Not deployed to Vercel — user explicitly asked to hold until next session.** `main` (`be3bd72`) is well ahead of whatever's currently live. Don't deploy without asking first.
+1. ~~Not deployed to Vercel — user explicitly asked to hold until next session~~ — **deployed**, see §27 (same day, later in the session — the user explicitly lifted the hold).
 2. Sign-in-method-linked/removed and MFA-method-added/removed Supabase notification templates remain off and unbranded — only the three the user specifically named (password/email/phone changed) were turned on.
 3. `payment_currency_rates`' placeholder FX rates (flagged since §20) and the Flutterwave live-untested status (§24/§25) are both unchanged by this session — unrelated work, still open from before.
 4. The disposable test certificate from §25 (`CERT-32PXA-CW8J`, Phlem Media) was still never revoked as of this writing, unless handled in a session not reflected in this doc.
+
+---
+
+## 27. Paystack goes live + production redeploy (same session, after §26)
+
+Picked up fresh at the start of a new conversation (handoff re-read first, per this doc's own instructions). User pasted real Paystack **live** keys (`sk_live_…`/`pk_live_…`) into `.env.local` to replace the long-standing test keys, then asked to also update Vercel's env vars and redeploy production — the "do not deploy yet" hold from §26 was explicitly lifted by this request.
+
+**Local activation:**
+- `.env.local`'s `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY` now hold live values (user-pasted, confirmed by re-reading the file — the first read mid-conversation still showed test keys, the user updated it while a clarifying question was pending).
+- `lib/payments/paystack.ts` needed **zero code changes** — it's entirely key-agnostic (same REST endpoints, same HMAC webhook-verification logic regardless of test/live prefix), so swapping the key is the whole "activation."
+- Verified the live key is valid **without moving any money**: a throwaway Node script (deleted after, key never printed/logged) called `GET /transaction/verify/<bogus-reference>` against Paystack's live API — got back `400 "Transaction reference not found"`, the same safe-verification pattern §20 used for the test key.
+- Rewrote the `.env.local` comment above the keys, which previously said "safe to exercise freely, no real money moves" — now warns plainly that these are live and a real checkout would create a real pending transaction.
+
+**Vercel — re-authentication needed first:** the CLI session on this machine had logged out entirely (`vercel whoami` → "Logged out"). Started a fresh device-auth flow (`vercel login`), grabbed the device-authorization URL from the CLI's own output, and drove it through `claude-in-chrome` — the user completed the account picker and their own 2FA code in the browser (never asked to type a 2FA code myself; that's always left to the user). `vercel link` then re-confirmed the project (`sun-media2/certified-app`) and refreshed `VERCEL_OIDC_TOKEN` in `.env.local` as a side effect.
+
+**Vercel env vars updated:** `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY` existed in both Production and Preview as `Secret`-type (write-only, ~95 days old — the test keys from §22). Removed and re-added rather than edited in place (Vercel env vars have no "update" op) — each removal required the CLI's own destructive-action confirmation (`--confirm-name`), and each add used Bash `printf` piping (not PowerShell string-literal piping), the exact anti-BOM-corruption method documented in §22, since `Secret`-type vars can't be read back afterward to spot-check. No way to verify byte-for-byte post-hoc, same caveat §22 already flagged for this class of var.
+
+**Deployed:** `npx vercel --prod` from `main` (`597ae2a`, PR #64 — docs-only, the §26 handoff update). Production's alias has changed since this doc last checked it — it's now `https://certifiedafrica.online` (a custom domain, not `certified-app-lime.vercel.app`; worth noting for future smoke-checks). Smoke-checked post-deploy: `/`, `/login`, `/staff/login`, `/verify`, `/pricing` all 200; `/dashboard/billing` 307 (expected — unauthenticated redirect to login).
+
+**Still open, flagged plainly:**
+1. **No real end-to-end Paystack charge has been run against the live key** — only the safe read-only verify call above. The actual first live payment (a real org buying real credits) is the true test of this; watch the first one closely, and check `/staff/finance/wallets`' stuck-pending-payments queue if it doesn't land.
+2. Everything Flutterwave-related (§20/§24/§25) is completely unchanged and unaffected by this — Flutterwave remains live-key-present-but-never-successfully-charged, a separate, already-flagged gap.
+3. `main`'s `brand-refresh-and-flutterwave-methods` branch (§25 — real seal/logo art, Opay/bank-account/virtual-account methods) is **still not merged, and therefore not part of this deploy** — production does not yet have that work. Don't assume it does just because a deploy just happened.
+4. The disposable test certificate from §25 (`CERT-32PXA-CW8J`, Phlem Media) is still unrevoked, unchanged from §26's own note.
+5. Paystack's dashboard webhook target/mode wasn't verified or reconfigured this session — worth confirming it's pointed at the live-mode endpoint before relying on webhook-driven confirmation rather than the billing-callback-page fallback.
+
+---
+
+## 28. Stale production app URL fixed; Cron auth fixed to fail closed (same session, after §27)
+
+Picked up directly from the user asking to "check on" the long-flagged `CRON_SECRET` gap and "scope proper configuration and build it." Turned up a more urgent, directly-connected bug first.
+
+**A real, live bug found before touching Cron at all**: production's `NEXT_PUBLIC_APP_URL` was still `https://certified-app-lime.vercel.app` — and that URL had **stopped resolving entirely** (a live TCP connection to it timed out; `certifiedafrica.online` responded fine from the same network, same moment), apparently superseded when the custom domain was added. This wasn't just stale, it was actively broken for real users: every certificate's QR/verify link and — more urgently, given §27 — the live Paystack checkout's post-payment `callback_url` were both being built from this dead URL. Flagged to the user immediately, confirmed before fixing anything else. **Fixed**: Vercel production env var updated to `https://certifiedafrica.online`, redeployed (`dpl_AjSGuxz674S5yUVbBjkG5Fpz9zeD`). `docs/launch-checklist.md` item #2 updated to reflect this — that item had explicitly deferred this exact fix pending a Vercel-vs-Netlify hosting decision, which looks resolved now that a real custom domain is attached to the Vercel project (inferred from the domain's presence, not an explicit statement — flagged as worth a quick confirm with the user, not asserted as certain).
+
+**Cron auth — the originally-requested item.** `app/api/cron/process-bulk-issuance/route.ts`'s auth check was fail-*open*: `if (secret) { check it }` meant an unset `CRON_SECRET` (true in production this whole time — confirmed via `vercel env ls`, no such var existed at all) skipped the check entirely, not just "less secure." Concretely, this is the route that calls `advanceJob()` (`lib/bulk-issuance/processor.ts`) — real certificate issuance, real credit spend, real trainee emails — on whatever job happens to be oldest-`pending`/`processing`. An unauthenticated outsider who found the URL could trigger that work on demand, repeatedly, for any org's queued batch, and the response body echoed back `jobId` and per-tick results to them. **Fixed**: the check now fails *closed* — `if (!secret || authHeader !== \`Bearer ${secret}\`) return 401` — matching the exact discipline `app/api/webhooks/flutterwave` already uses for its own unset-secret case (reject everything, not "trust everything").
+
+**What was done:**
+- Generated a fresh `CRON_SECRET` (`openssl rand -hex 32`, same method as every other locally-generated secret in this project) and added it to `.env.local`.
+- Rewrote the route's auth check (above) and its header comment to state the fail-closed behavior and *why* (real issuance work, not a read-only endpoint).
+- Updated `.env.example`'s `CRON_SECRET` comment — previously said "leaving this blank disables the auth check entirely (fine for local dev, never for production)"; now states plainly that the route fails closed and the var must be set (both locally and on Vercel) for the Cron job to run at all.
+- Updated `docs/launch-checklist.md` item #3 to match — code-side fix done, Vercel-side not yet done (see below).
+
+**Verified**: `npx tsc --noEmit` and `npm test` (20/20) both clean. Started a real local dev server and hit the route directly three ways: no `Authorization` header → `401`; header with a wrong value → `401`; header with the real `CRON_SECRET` → `200 {"message":"No pending bulk-issuance jobs."}` (correctly reached the real logic). Dev server stopped afterward.
+
+**Deliberately not yet done — flagged plainly rather than assumed finished:**
+1. **`CRON_SECRET` is not yet set on Vercel.** Because the fix is fail-closed, this has a real consequence: once this code is deployed, the actual daily Vercel Cron invocation will itself start getting `401`'d until the same secret value is set in Vercel's Production env vars. Net security posture is still strictly better (fail-closed-but-temporarily-inert beats fail-open-and-exploitable), and the opportunistic page-view trigger (`advanceJob()` called directly from the job-status page, not through this HTTP route) is completely unaffected either way — but Cron itself won't functionally run again until this is set.
+2. **This fix is not yet deployed** — `.env.local`/code changes only, sitting on `main` locally as of this writing (not yet committed either, pending the user's usual review). Needs: set `CRON_SECRET` on Vercel (Production) with the same anti-BOM `printf` discipline (§22), then redeploy — both ideally in the same pass so the gap between "code deployed" and "secret configured" is as short as possible.
+3. Worth a quick check of `certificates`/`payments` rows created between the custom domain going live and the `NEXT_PUBLIC_APP_URL` fix landing (§2, above) — any created in that window may carry a dead URL baked in permanently (rule #4 — can't be fixed after the fact).
+4. The Vercel-vs-Netlify hosting question `docs/launch-checklist.md` was explicitly waiting on is inferred-resolved, not confirmed — worth a direct question to the user rather than treating every item in that doc as unblocked on the strength of inference alone.
 
 ---
 
@@ -295,6 +342,11 @@ the Vercel alias and `main` have diverged (alias is ahead); once PR #54 is
 actually merged, `main` will match what's already live, not the other way
 around. Worth remembering next time this doc says "merged but not deployed"
 — check the alias, not just `main`, before assuming what's live.
+**Update (§27):** production is now served from a custom domain,
+**`https://certifiedafrica.online`**, not `certified-app-lime.vercel.app` —
+redeployed from `main` (`597ae2a`) the same session Paystack went live.
+`main` and production matched at that point; check both before assuming
+that's still true.
 
 **Supabase project**: `wvcvzeybvloamkkghckp` (hosted, not local — confirmed
 again this session that the Supabase CLI flat out can't run on this
@@ -363,7 +415,7 @@ blank in `.env.local`, script refuses to run again regardless.
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | ✅ set, still **mocked to console outside production** (`lib/email/send.ts`) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | ❌ **still empty**. `/verify` and the contact relay both run on in-memory rate limiters (`lib/rate-limit/verify-limiter.ts`, `lib/rate-limit/contact-limiter.ts`) behind a `RateLimiter` interface real Upstash can drop into later |
 | `ADMIN_BOOTSTRAP_SECRET` | ❌ empty (intentional) |
-| `CRON_SECRET` | ❌ empty locally (fine for dev — the Cron route's auth check no-ops when unset) — **must be set before a real Vercel deploy**, see above |
+| `CRON_SECRET` | ✅ set locally (§28) — the route now fails *closed* when unset rather than no-op'ing. **Not yet set on Vercel** — production Cron will 401 until it is, see §28 |
 
 **Not configured at all**: Google OAuth (unchanged from before).
 
