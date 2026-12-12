@@ -34,7 +34,7 @@ export function SignupForm() {
     setError(null);
     setStatus('submitting');
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -44,6 +44,18 @@ export function SignupForm() {
     });
     if (error) {
       setError(error.message);
+      setStatus('idle');
+      return;
+    }
+    // Supabase anti-enumeration behavior (see @supabase/auth-js's signUp()
+    // docstring): with "Confirm email" on, re-signing-up an already-
+    // registered, already-confirmed email returns a normal-looking success
+    // response — no error — but an obfuscated user object with an empty
+    // identities array and no email actually sent. Without this check,
+    // whoever already has an account just sees "Check your email" and
+    // waits forever for a confirmation link that was never sent.
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      setError('An account with this email already exists. Try signing in instead.');
       setStatus('idle');
       return;
     }
