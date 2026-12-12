@@ -12,7 +12,9 @@ merged on top of it (PRs #56–#63) — see §26 for that account. **Update,
 same day: Paystack went live, and production was redeployed** — see §27.
 `main` and production are now in sync as of this deploy (`597ae2a`), but
 don't assume that stays true next session without checking — same rule as
-always.
+always. **Update, same day: real Upstash rate limiting configured and a
+fail-open hardening fix added** (branch `rate-limit-fail-open-and-upstash`,
+not yet a PR) — see §29.
 
 ---
 
@@ -259,6 +261,30 @@ Picked up directly from the user asking to "check on" the long-flagged `CRON_SEC
 
 ---
 
+## 29. Upstash rate limiting configured; rate-limiter fail-open hardening (branch `rate-limit-fail-open-and-upstash`, not yet a PR)
+
+Picked up from a direct user question about what happens if Upstash's own quota is exhausted, which surfaced a real gap, plus a follow-up request to configure Upstash for real (the user had already logged into the Upstash console). The user had initially asked about swapping Upstash for a Cloudflare Worker over "a rate limiting issue" — investigating that turned up the actual story below, and Upstash (already the architecture's intended backing store per `docs/blueprint.md` §8, and already behind a swappable `RateLimiter` interface) remained the right call rather than standing up a second service.
+
+**A real gap, found before touching Upstash at all.** `app/verify/[public_id]/page.tsx:38` and `lib/contact/actions.ts:40,102` all call `await get*RateLimiter().limit(ip)` with no `try/catch`. The in-memory limiter never throws, so this was invisible — but a real backend (Upstash quota exhausted, a network blip, an outage) can throw, and an uncaught throw in a Server Component (`/verify/[public_id]`) or a Server Action (contact form) fails the *whole request* — every visitor, not just whichever IP the limiter was trying to throttle. Fixed with a `failOpen()` wrapper in both `lib/rate-limit/verify-limiter.ts` and `lib/rate-limit/contact-limiter.ts`: any error from the underlying limiter is caught, logged, and treated as "allow" — a limiter's job is to throttle abuse, not gate availability, so a limiter outage should degrade to unthrottled rather than broken. Applies to both the in-memory and real-Upstash backends identically.
+
+**Upstash itself: a fresh database, not a restore.** The Upstash console (logged in live via `claude-in-chrome`) showed an existing database, "Certified Africa" (`amusing-terrier`, AWS eu-west-2) — but `INACTIVE`/`DELETED`, with the console's own explanation: "Free databases are deleted by automation after 14 days of inactivity." Matches `.env.local`'s own history (a prior session had a raw `redis://` TCP string, not the REST URL/token `@upstash/ratelimit` actually needs, so nothing ever called it — see the file's old comment, now replaced) — this was never a "the user deleted it" situation, just free-tier auto-cleanup of a database nothing had ever used, almost certainly the "rate limiting issue" behind this session's opening question. Restoring showed "No Databases Available, please create a database first to load the restored data" — since there was no real data to recover (it was never wired in), created a fresh database instead: **`certified-africa`, Free tier, Cape Town/af-south-1** (closer to the project's actual Pan-African user base than the old eu-west-2 choice).
+
+**What shipped:**
+- `npm install @upstash/ratelimit @upstash/redis` (first new rate-limiting dependency; previously zero new npm deps for this feature).
+- `lib/rate-limit/verify-limiter.ts` / `contact-limiter.ts`: `getVerifyRateLimiter()`/`getContactRateLimiter()` now branch on `NODE_ENV === 'production'` (same gate `lib/email/send.ts` uses for Resend, per CLAUDE.md's free-tier discipline) — real Upstash (`Ratelimit.slidingWindow`, matching each endpoint's existing window/threshold exactly: 10/60s for verify, 5/1h for contact) only in production; in-memory for every local dev/test run, so routine iteration never touches real Upstash quota. Both wrapped in the new `failOpen()`.
+- `.env.local`: real `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` for the new `certified-africa` database, with a comment explaining the auto-deleted predecessor so a future session doesn't wonder where "amusing-terrier" went.
+- `docs/launch-checklist.md` and this doc's own §2/§3 updated to mark Upstash configured rather than open.
+
+**Verified:** `npx tsc --noEmit`, `npm run build`, `npm test` (20/20) all clean. Upstash connectivity confirmed with a real, safe `redis.ping()` → `PONG` via a throwaway `tsx` script (deleted immediately after, same disposable-script pattern as every other credential-verification step in this project) — costs one command against the free tier's 500K/month quota (the console's own plan page shows the current free-tier numbers: 500K commands/month, 10GB bandwidth, 250MB storage — worth correcting against `docs/build-phases.md`'s Phase 0 table, which still says "10k commands/day" from whenever that was written). No end-to-end test of the real sliding-window limiter against production traffic yet — that only happens once this is actually deployed and `/verify`/contact see real requests.
+
+**Still open:**
+1. Not deployed — this is local + `.env.local` only. Vercel's Production/Preview env vars don't have `UPSTASH_REDIS_REST_URL`/`TOKEN` yet, and the branch isn't merged or deployed.
+2. The free-tier auto-delete behavior that killed the original database is still a standing risk: if this new `certified-africa` database goes 14 days without a real command (i.e., before this reaches production and starts serving real `/verify`/contact traffic), Upstash will delete it again. Worth deploying this reasonably soon rather than letting it sit, or at least being aware of the clock.
+3. `docs/build-phases.md` Phase 0's Upstash free-tier figure ("10k commands/day") is stale against what the console shows now (500K/month) — cosmetic, not corrected in this pass.
+4. The Cloudflare Worker alternative the user originally asked about was not built — Upstash remains the simpler, already-architected choice (one HTTP call, no second deployed service) unless a future need (e.g., edge-level blocking before requests reach Vercel at all) makes Cloudflare's own Rate Limiting Rules product worth revisiting, which would only apply if the domain's main DNS records are proxied through Cloudflare, not Upstash's replacement.
+
+---
+
 ## 1. Where things stand
 
 | Phase | Status | PR | Notes |
@@ -413,7 +439,7 @@ blank in `.env.local`, script refuses to run again regardless.
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | ✅ set, live project |
 | `CERTIFICATE_SIGNING_SECRET` / `ALTCHA_HMAC_SECRET` | ✅ set, both actively exercised now (issuance + application/contact forms) |
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | ✅ set, still **mocked to console outside production** (`lib/email/send.ts`) |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | ❌ **still empty**. `/verify` and the contact relay both run on in-memory rate limiters (`lib/rate-limit/verify-limiter.ts`, `lib/rate-limit/contact-limiter.ts`) behind a `RateLimiter` interface real Upstash can drop into later |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | ✅ set (§29) — real Upstash database, used only when `NODE_ENV === 'production'`; local dev/test still runs the in-memory limiter behind the same `RateLimiter` interface |
 | `ADMIN_BOOTSTRAP_SECRET` | ❌ empty (intentional) |
 | `CRON_SECRET` | ✅ set locally and on Vercel Production (§28) — the route now fails *closed* when unset/wrong rather than no-op'ing |
 
@@ -441,9 +467,10 @@ blank in `.env.local`, script refuses to run again regardless.
    self-claim flow starts to touch (§16), which may be the natural trigger
    to finally build the moderation queue too, even though it's not
    formally in Phase 8's own scope.
-5. **Upstash is still unconfigured** (§2) — both rate-limited endpoints run
-   on in-memory limiters. Fine for a single-instance dev/demo, not for
-   real multi-instance production traffic.
+5. ~~Upstash is still unconfigured~~ — **configured 2026-12-12** (§29). Both
+   rate-limited endpoints now use real Upstash in production; in-memory
+   remains the local dev/test path, same as every other mocked-until-prod
+   service in this project.
 6. **`directory_listings_view` fans out per certificate, not per trainee**
    (`supabase/migrations/0018`) — the app groups rows into one card/profile
    per trainee at the application layer (`app/directory/page.tsx`'s
