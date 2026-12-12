@@ -289,7 +289,28 @@ Picked up from a direct user question about what happens if Upstash's own quota 
 
 ---
 
-## 1. Where things stand
+## 30. Dark-mode native form-control contrast fix (site-wide: marketing + issuer dashboard + staff console)
+
+Picked up from a direct user report: in dark mode, text boxes and "selection boxes" (native `<select>` dropdowns) were unreadable — light text on a light background. Root-caused rather than patched per-component.
+
+**Root cause.** Tailwind's preflight resets `color: inherit` on `input`/`select`/`textarea` but never sets a `background-color` — so any instance that doesn't explicitly set its own background (a lot of them never did: `components/LocationFields.tsx`, `app/directory/DirectoryFilters.tsx`, `app/(auth)/login/LoginForm.tsx`, `app/staff/(console)/team/InviteForm.tsx`, and others across both the issuer dashboard and staff console all share the identical bare `border border-certified-border px-3 py-2` pattern, no `bg-`/`text-` classes at all) keeps the browser's native background while its text inherits the ambient `--certified-ink` color — near-white in dark mode. Near-white text on a native-white control is invisible. Compounding it: no `color-scheme` was declared anywhere, so Chromium's own "guess the right native dark appearance" heuristic was applied inconsistently per element type — a plain text `<input>` often got auto-dark-styled by the browser, but a `<select>`'s own trigger box and its open dropdown listbox often didn't — which is exactly why the bug was visible on some fields and not others rather than uniformly everywhere.
+
+**Fix — one shared file, not a per-component retrofit.** `app/globals.css` (the one token file every page in the app already draws from):
+- `color-scheme: light` on `:root`, `color-scheme: dark` on `:root.dark` — fixes native chrome no Tailwind class can ever reach (a `<select>`'s open listbox, date-picker popups, scrollbars).
+- `input[type=text/email/password/number/tel/search/date], select, textarea { background-color: rgb(var(--certified-surface)); color: rgb(var(--certified-ink)); }` — a safe global fallback, not an override: a bare element selector loses to any component's own Tailwind background/text utility class (higher specificity), so inputs that already style themselves (e.g. `components/marketing/PlatformContactForm.tsx`'s `dark:bg-white/[0.04]` glass treatment) are untouched.
+- `input[type=checkbox], input[type=radio] { accent-color: rgb(var(--certified-navy)); }` — checkboxes/radios ("selection boxes" in the other sense) defaulted to a stark native white square against dark surfaces; now tracks the brand color.
+- `type=color`/`file`/`button`/`submit`/`hidden` deliberately excluded — native chrome that shouldn't be touched (color swatch, OS file picker, buttons that already style themselves).
+
+**Verified live, not just reasoned through.** Ran a local dev server, toggled dark mode in `claude-in-chrome`, and confirmed the exact failure mode before the fix on `/directory`'s "Issuer" `<select>` (native white box, barely-visible light-blue text) and its open dropdown listbox (white popup). After the fix: dark background, readable white text, and the open listbox itself renders dark with a readable highlighted-row state. Re-checked across both surfaces the user named:
+- **Marketing/public**: `/directory` (Country/Region/Issuer selects, date inputs), `/contact` (topic select, textarea).
+- **Issuer dashboard** (signed in as the existing disposable test org, Phlem Media): `/dashboard/brand` (text inputs, signature/template radio buttons), `/dashboard/billing` (quantity number input), `/dashboard/programs/new` (text/textarea/date inputs).
+- **Staff console**: not directly logged into (no staff credentials available this session) — but `app/staff/(console)/team/InviteForm.tsx` and the other staff forms share the exact same unstyled `className` pattern confirmed broken elsewhere, and the fix lives in the one `globals.css` every surface in the app already draws from (same reasoning the file's own existing dark-mode comment already states: redefining the tokens "re-themes the entire app, not just the pages \[directly\] touched") — functionally covered, just not eyeballed directly.
+
+**Verified:** `npx tsc --noEmit`, `npm run build`, `npm test` (20/20) all clean.
+
+**Still open:**
+1. Staff console wasn't visually confirmed directly (no staff login credentials available) — worth a quick look next time someone's signed into `/staff/*` in dark mode, though no code difference is expected.
+2. Not deployed yet.
 
 | Phase | Status | PR | Notes |
 |---|---|---|---|
