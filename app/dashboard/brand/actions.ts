@@ -39,12 +39,11 @@ export async function saveBrand(_prev: BrandFormState, formData: FormData): Prom
 
   try {
     if (logoFile instanceof File && logoFile.size > 0) {
-      updates.brand_logo_url = await uploadBrandAsset({ supabase, userId, file: logoFile, label: 'logo' });
+      updates.brand_logo_url = await uploadBrandAsset({ userId, file: logoFile, label: 'logo' });
     }
 
     if (signatureMethod === 'upload' && signatureFile instanceof File && signatureFile.size > 0) {
       updates.brand_signature_image_url = await uploadBrandAsset({
-        supabase,
         userId,
         file: signatureFile,
         label: 'signature',

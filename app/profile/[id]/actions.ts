@@ -36,7 +36,7 @@ export async function updateProfile(id: string, _prev: ProfileFormState, formDat
   let photoUrl: string | undefined;
   try {
     if (photoFile instanceof File && photoFile.size > 0) {
-      photoUrl = await uploadTraineePhoto({ supabase, userId: user.id, file: photoFile });
+      photoUrl = await uploadTraineePhoto({ userId: user.id, file: photoFile });
     }
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Photo upload failed.' };
