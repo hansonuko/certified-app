@@ -72,7 +72,7 @@ export async function issueCertificate(_prev: IssueFormState, formData: FormData
   let photoUrl: string | null = null;
   try {
     if (photoFile instanceof File && photoFile.size > 0) {
-      photoUrl = await uploadTraineePhoto({ supabase, userId, file: photoFile });
+      photoUrl = await uploadTraineePhoto({ userId, file: photoFile });
     }
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Photo upload failed.' };
