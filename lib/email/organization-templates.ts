@@ -1,24 +1,24 @@
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { renderEmailLayout, escapeHtml, emailButton } from './layout';
 
 export function organizationSuspendedEmail(orgName: string, reason: string) {
   return {
     subject: `${orgName} has been suspended on Certified Africa`,
-    html: `<p><strong>${orgName}</strong> has been suspended on Certified Africa:</p>
-<blockquote>${escapeHtml(reason)}</blockquote>
+    html: renderEmailLayout({
+      preheader: `${orgName} has been suspended — certificate issuance is paused.`,
+      bodyHtml: `<p><strong>${escapeHtml(orgName)}</strong> has been suspended on Certified Africa:</p>
+<blockquote style="margin:16px 0; padding:12px 16px; border-left:3px solid #C9992E; background-color:#F8F9FB; color:#0F172A;">${escapeHtml(reason)}</blockquote>
 <p>Certificate issuance is paused until this is resolved. Contact support if you have questions.</p>`,
+    }),
   };
 }
 
 export function organizationReinstatedEmail(orgName: string) {
   return {
     subject: `${orgName} has been reinstated on Certified Africa`,
-    html: `<p>Good news — <strong>${orgName}</strong> has been reinstated on Certified Africa. Certificate issuance is available again.</p>`,
+    html: renderEmailLayout({
+      preheader: `${orgName} has been reinstated — certificate issuance is available again.`,
+      bodyHtml: `<p>Good news — <strong>${escapeHtml(orgName)}</strong> has been reinstated on Certified Africa. Certificate issuance is available again.</p>`,
+    }),
   };
 }
 
@@ -30,10 +30,14 @@ export function organizationReinstatedEmail(orgName: string) {
 export function organizationManuallyAddedEmail(ownerName: string, orgName: string, tempPassword: string, appUrl: string) {
   return {
     subject: `${orgName} is now on Certified Africa`,
-    html: `<p>Hi ${escapeHtml(ownerName)},</p>
+    html: renderEmailLayout({
+      preheader: `${orgName} is approved to issue certificates on Certified Africa.`,
+      bodyHtml: `<p>Hi ${escapeHtml(ownerName)},</p>
 <p><strong>${escapeHtml(orgName)}</strong> has been added to Certified Africa and is approved to issue certificates.</p>
-<p>Sign in at <a href="${appUrl}/login">${appUrl}/login</a> with this temporary password to set up your brand and start issuing:</p>
-<p><code>${escapeHtml(tempPassword)}</code></p>
-<p>We'd recommend changing this temporary password via "Forgot password" once you're in.</p>`,
+<p>Sign in with this temporary password to set up your brand and start issuing:</p>
+<p style="font-family:monospace; background-color:#F8F9FB; border:1px solid #E2E5EA; border-radius:6px; padding:10px 14px; display:inline-block;">${escapeHtml(tempPassword)}</p>
+${emailButton(`${appUrl}/login`, 'Sign in')}
+<p style="color:#6B7280; font-size:13px;">We'd recommend changing this temporary password via "Forgot password" once you're in.</p>`,
+    }),
   };
 }

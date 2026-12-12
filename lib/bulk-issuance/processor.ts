@@ -5,6 +5,7 @@ import type { TemplateId } from '@/lib/certificates/templates';
 import type { BulkRow } from './validate';
 import { generateClaimToken, claimTokenExpiresAt } from '@/lib/trainees/claim-token';
 import { claimProfileEmail } from '@/lib/email/claim-templates';
+import { certificateIssuedEmail } from '@/lib/email/certificate-templates';
 import { sendEmail } from '@/lib/email/send';
 
 /**
@@ -191,6 +192,18 @@ export async function advanceJob(admin: SupabaseClient, jobId: string): Promise<
           brand,
           templateId: org.brand_template_id as TemplateId,
         });
+
+        if (!('error' in result) && row.email) {
+          const verifyUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/verify/${result.publicId}`;
+          try {
+            await sendEmail({
+              to: row.email,
+              ...certificateIssuedEmail({ traineeName: row.full_name, orgName: org.display_name, programTitle: program.title, verifyUrl }),
+            });
+          } catch (err) {
+            console.error('Certificate-issued email failed to send:', err);
+          }
+        }
 
         newResults.push(
           'error' in result

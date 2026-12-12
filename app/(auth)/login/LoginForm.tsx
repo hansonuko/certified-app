@@ -64,6 +64,9 @@ export function LoginForm() {
           />
         </label>
         <PasswordField label="Password" value={password} onChange={setPassword} required autoComplete="current-password" />
+        <Link href="/login/forgot-password" className="self-end text-xs text-certified-navy underline">
+          Forgot password?
+        </Link>
         {error ? <p className="text-sm text-certified-danger">{error}</p> : null}
         <button
           type="submit"

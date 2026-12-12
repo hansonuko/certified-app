@@ -1,4 +1,5 @@
 import { CLAIM_TOKEN_TTL_DAYS } from '@/lib/trainees/claim-token';
+import { renderEmailLayout, escapeHtml, emailButton } from './layout';
 
 /**
  * Trainee self-claim link email (docs/build-phases.md Phase 8). Fired from
@@ -9,14 +10,6 @@ import { CLAIM_TOKEN_TTL_DAYS } from '@/lib/trainees/claim-token';
  * opaque token (lib/trainees/claim-token.ts); app/claim/[token] does the
  * actual verification, this template never asserts the link is valid.
  */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 export function claimProfileEmail({
   traineeName,
   orgName,
@@ -28,9 +21,12 @@ export function claimProfileEmail({
 }) {
   return {
     subject: 'Claim your Certified Africa profile',
-    html: `<p>Hi ${escapeHtml(traineeName)},</p>
+    html: renderEmailLayout({
+      preheader: `${orgName} issued you a certificate — claim your public profile.`,
+      bodyHtml: `<p>Hi ${escapeHtml(traineeName)},</p>
 <p><strong>${escapeHtml(orgName)}</strong> issued you a certificate on Certified Africa. Claim your public profile to add a photo and bio, control who can contact you, and mark yourself open to hire:</p>
-<p><a href="${claimUrl}">${claimUrl}</a></p>
-<p>This link expires in ${CLAIM_TOKEN_TTL_DAYS} days. If you'd rather not have a public profile, you can safely ignore this email — your certificate stays valid and verifiable either way.</p>`,
+${emailButton(claimUrl, 'Claim your profile')}
+<p style="color:#6B7280; font-size:13px;">This link expires in ${CLAIM_TOKEN_TTL_DAYS} days. If you'd rather not have a public profile, you can safely ignore this email — your certificate stays valid and verifiable either way.</p>`,
+    }),
   };
 }

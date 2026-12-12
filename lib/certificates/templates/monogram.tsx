@@ -6,6 +6,7 @@ import { GoldSeal } from '../GoldSeal';
 import { VerificationQr } from '../VerificationQr';
 import { Signature } from '../Signature';
 import { IssuerLogo } from '../IssuerLogo';
+import { readableAccentColor } from '../contrast';
 import { PAGE_WIDTH, PAGE_HEIGHT, TemplateProps } from '../types';
 
 const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d.distinction].filter(Boolean).join('   ·   ');
@@ -14,6 +15,7 @@ const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d
 // deliberate spacing between the brand name, the completion label, and the bearer name.
 export function MonogramCertificate({ brand, data }: TemplateProps) {
   const initials = brand.issuerName.slice(0, 2).toUpperCase();
+  const monogramAccent = readableAccentColor(brand.primaryColor);
   return (
     <Document>
       <Page size={{ width: PAGE_WIDTH, height: PAGE_HEIGHT }} style={{ fontFamily: SANS }}>
@@ -21,7 +23,7 @@ export function MonogramCertificate({ brand, data }: TemplateProps) {
           {brand.logoUrl ? (
             <IssuerLogo logoUrl={brand.logoUrl} size={64} />
           ) : (
-            <Text style={{ fontFamily: SERIF, fontWeight: 700, fontSize: 24, color: brand.primaryColor }}>{initials}</Text>
+            <Text style={{ fontFamily: SERIF, fontWeight: 700, fontSize: 24, color: monogramAccent }}>{initials}</Text>
           )}
         </View>
         <Text style={{ position: 'absolute', left: 0, width: PAGE_WIDTH, textAlign: 'center', top: 172, fontWeight: 700, fontSize: 20, color: '#0F172A' }}>{brand.issuerName}</Text>

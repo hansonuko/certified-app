@@ -6,6 +6,7 @@ import { GoldSeal } from '../GoldSeal';
 import { VerificationQr } from '../VerificationQr';
 import { Signature } from '../Signature';
 import { IssuerLogo } from '../IssuerLogo';
+import { readableTextColor } from '../contrast';
 import { PAGE_WIDTH, PAGE_HEIGHT, TemplateProps } from '../types';
 
 const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d.distinction].filter(Boolean).join('   ·   ');
@@ -13,6 +14,7 @@ const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d
 // "Ribbon" (T05) — folded corner ribbon (enlarged so the full issuer name always fits
 // inside the color, never crossing onto the white background), everything else centered.
 export function RibbonCertificate({ brand, data }: TemplateProps) {
+  const ribbonText = readableTextColor(brand.primaryColor);
   return (
     <Document>
       <Page size={{ width: PAGE_WIDTH, height: PAGE_HEIGHT }} style={{ fontFamily: SANS }}>
@@ -22,7 +24,7 @@ export function RibbonCertificate({ brand, data }: TemplateProps) {
         </Svg>
         <View style={{ position: 'absolute', left: 56, top: 52, width: 250, flexDirection: 'row', alignItems: 'center' }}>
           {brand.logoUrl ? <IssuerLogo logoUrl={brand.logoUrl} size={24} style={{ marginRight: 8 }} /> : null}
-          <Text style={{ color: '#fff', fontWeight: 700, fontSize: 21 }}>{brand.issuerName}</Text>
+          <Text style={{ color: ribbonText, fontWeight: 700, fontSize: 21 }}>{brand.issuerName}</Text>
         </View>
         <Text style={{ position: 'absolute', left: 0, width: PAGE_WIDTH, textAlign: 'center', top: 250, color: '#0F2340', fontSize: 19, fontWeight: 700 }}>CERTIFICATE OF COMPLETION</Text>
         <Text style={{ position: 'absolute', left: 0, width: PAGE_WIDTH, textAlign: 'center', top: 294, fontFamily: SERIF, fontWeight: 700, fontSize: 52, color: '#0F172A' }}>{data.traineeName}</Text>

@@ -6,12 +6,15 @@ import { GoldSeal } from '../GoldSeal';
 import { VerificationQr } from '../VerificationQr';
 import { Signature } from '../Signature';
 import { IssuerLogo } from '../IssuerLogo';
+import { readableTextColor, readableMutedTextColor } from '../contrast';
 import { PAGE_WIDTH, PAGE_HEIGHT, TemplateProps } from '../types';
 
 const meta = (d: TemplateProps['data']) => [d.durationLabel, d.dateRangeLabel, d.distinction].filter(Boolean).join('   ·   ');
 
 // "Angle" (T01) — diagonal brand-color block down the left edge, content right-aligned.
 export function AngleCertificate({ brand, data }: TemplateProps) {
+  const panelText = readableTextColor(brand.primaryColor);
+  const panelMutedText = readableMutedTextColor(brand.primaryColor);
   return (
     <Document>
       <Page size={{ width: PAGE_WIDTH, height: PAGE_HEIGHT }} style={{ fontFamily: SANS }}>
@@ -25,9 +28,9 @@ export function AngleCertificate({ brand, data }: TemplateProps) {
         ) : (
           <View style={{ position: 'absolute', left: 56, top: 56, width: 40, height: 40, backgroundColor: '#C9992E' }} />
         )}
-        <Text style={{ position: 'absolute', left: 56, top: 118, color: '#fff', fontWeight: 700, fontSize: 23 }}>{brand.issuerName}</Text>
+        <Text style={{ position: 'absolute', left: 56, top: 118, color: panelText, fontWeight: 700, fontSize: 23 }}>{brand.issuerName}</Text>
         {brand.issuerTagline ? (
-          <Text style={{ position: 'absolute', left: 56, top: 154, width: 220, color: '#D9E0EA', fontSize: 10, lineHeight: 1.5 }}>{brand.issuerTagline}</Text>
+          <Text style={{ position: 'absolute', left: 56, top: 154, width: 220, color: panelMutedText, fontSize: 10, lineHeight: 1.5 }}>{brand.issuerTagline}</Text>
         ) : null}
         <Text style={{ position: 'absolute', right: 80, width: 640, textAlign: 'right', top: 100, color: '#0F2340', fontSize: 19, fontWeight: 700 }}>CERTIFICATE OF COMPLETION</Text>
         <Text style={{ position: 'absolute', right: 80, width: 640, textAlign: 'right', top: 200, fontFamily: SERIF, fontWeight: 700, fontSize: 52, color: '#0F172A' }}>{data.traineeName}</Text>
