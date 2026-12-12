@@ -70,7 +70,7 @@ completed, in the window between the custom domain going live and this
 fix landing may have a dead URL baked in — worth a quick look at
 `certificates`/`payments` rows created in that window if it matters.
 
-### 3. `CRON_SECRET` — **code fixed, Vercel not yet updated**
+### 3. `CRON_SECRET` — **done**
 Was unset on Vercel (`docs/session-handoff.md` §2) — the bulk-issuance
 cron route's auth was no-op'ing (fail-*open*) rather than rejecting
 requests, meaning an unauthenticated caller could trigger real
@@ -80,10 +80,10 @@ happened to be oldest-pending. **Fixed in code**: the route now fails
 skipping the check — generated and set locally
 (`.env.local`/`.env.example`), verified against a local dev server (no
 header → 401, wrong secret → 401, correct secret → processes normally).
-**Not yet set on Vercel** — until it is, the *production* Cron job itself
-will start getting rejected too (same fail-closed logic applies there).
-Set `CRON_SECRET` on Vercel (Production) and redeploy before relying on
-the Cron job to actually advance a bulk-issuance batch in production.
+Set on Vercel (Production) and redeployed (PR #65) — verified fail-closed
+against production directly (no header / wrong value → 401). The real
+Cron job itself hasn't been watched fire yet (Hobby tier runs it at most
+once a day); worth a glance at its next scheduled run.
 
 ---
 
