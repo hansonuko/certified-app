@@ -5,16 +5,14 @@ verified, what's still open. Read this alongside `docs/build-phases.md`
 (the plan) before starting a new phase; this doc is the "what actually
 happened" complement to that plan.
 
-**Last updated:** 2026-12-12 — **`main` now sits at `be3bd72` (PR #63)** —
-§25's `brand-refresh-and-flutterwave-methods` branch merged as PR #55 since
-the last update, and a full new session's worth of work has merged on top
-of it (PRs #56–#63) — see §26 for the complete account. **Vercel has
-deliberately NOT been redeployed** — the user explicitly asked to hold the
-deploy until the next session, so `main` is now well ahead of whatever's
-currently live on `certified-app-lime.vercel.app`. Next session: don't
-deploy as a side effect of anything else, and don't assume "finished on
-`main`" means "live" — confirm with the user first, same as always, but
-especially now given the gap.
+**Last updated:** 2026-12-12 — **`main` now sits at `597ae2a` (PR #64,
+docs-only)**. §25's `brand-refresh-and-flutterwave-methods` branch merged
+as PR #55 since the prior update, and a full session's worth of work
+merged on top of it (PRs #56–#63) — see §26 for that account. **Update,
+same day: Paystack went live, and production was redeployed** — see §27.
+`main` and production are now in sync as of this deploy (`597ae2a`), but
+don't assume that stays true next session without checking — same rule as
+always.
 
 ---
 
@@ -205,10 +203,35 @@ One continuous session, eight merged PRs, touching almost every corner of the pr
 **Verified, cumulatively, across all of the above:** `npx tsc --noEmit` clean after every single change (checked constantly, not just at the end). Every live-infrastructure claim above was independently confirmed via a real API call or a real rendered artifact, not assumed — Cloudinary upload, Resend domain verification + real delivered sends, Supabase SMTP + a real delivered signup email, the signup-bonus credit grant at two different configured amounts, the certificate PDF contrast fix. Every disposable test account/org/trainee/certificate/Cloudinary asset created along the way was deleted afterward — nothing live was left behind except the intentional, durable config changes (the Resend domain, the Supabase SMTP settings, the 9 dashboard email templates, `platform_settings` row).
 
 **Still open, not silently dropped:**
-1. **Not deployed to Vercel — user explicitly asked to hold until next session.** `main` (`be3bd72`) is well ahead of whatever's currently live. Don't deploy without asking first.
+1. ~~Not deployed to Vercel — user explicitly asked to hold until next session~~ — **deployed**, see §27 (same day, later in the session — the user explicitly lifted the hold).
 2. Sign-in-method-linked/removed and MFA-method-added/removed Supabase notification templates remain off and unbranded — only the three the user specifically named (password/email/phone changed) were turned on.
 3. `payment_currency_rates`' placeholder FX rates (flagged since §20) and the Flutterwave live-untested status (§24/§25) are both unchanged by this session — unrelated work, still open from before.
 4. The disposable test certificate from §25 (`CERT-32PXA-CW8J`, Phlem Media) was still never revoked as of this writing, unless handled in a session not reflected in this doc.
+
+---
+
+## 27. Paystack goes live + production redeploy (same session, after §26)
+
+Picked up fresh at the start of a new conversation (handoff re-read first, per this doc's own instructions). User pasted real Paystack **live** keys (`sk_live_…`/`pk_live_…`) into `.env.local` to replace the long-standing test keys, then asked to also update Vercel's env vars and redeploy production — the "do not deploy yet" hold from §26 was explicitly lifted by this request.
+
+**Local activation:**
+- `.env.local`'s `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY` now hold live values (user-pasted, confirmed by re-reading the file — the first read mid-conversation still showed test keys, the user updated it while a clarifying question was pending).
+- `lib/payments/paystack.ts` needed **zero code changes** — it's entirely key-agnostic (same REST endpoints, same HMAC webhook-verification logic regardless of test/live prefix), so swapping the key is the whole "activation."
+- Verified the live key is valid **without moving any money**: a throwaway Node script (deleted after, key never printed/logged) called `GET /transaction/verify/<bogus-reference>` against Paystack's live API — got back `400 "Transaction reference not found"`, the same safe-verification pattern §20 used for the test key.
+- Rewrote the `.env.local` comment above the keys, which previously said "safe to exercise freely, no real money moves" — now warns plainly that these are live and a real checkout would create a real pending transaction.
+
+**Vercel — re-authentication needed first:** the CLI session on this machine had logged out entirely (`vercel whoami` → "Logged out"). Started a fresh device-auth flow (`vercel login`), grabbed the device-authorization URL from the CLI's own output, and drove it through `claude-in-chrome` — the user completed the account picker and their own 2FA code in the browser (never asked to type a 2FA code myself; that's always left to the user). `vercel link` then re-confirmed the project (`sun-media2/certified-app`) and refreshed `VERCEL_OIDC_TOKEN` in `.env.local` as a side effect.
+
+**Vercel env vars updated:** `PAYSTACK_SECRET_KEY`/`PAYSTACK_PUBLIC_KEY` existed in both Production and Preview as `Secret`-type (write-only, ~95 days old — the test keys from §22). Removed and re-added rather than edited in place (Vercel env vars have no "update" op) — each removal required the CLI's own destructive-action confirmation (`--confirm-name`), and each add used Bash `printf` piping (not PowerShell string-literal piping), the exact anti-BOM-corruption method documented in §22, since `Secret`-type vars can't be read back afterward to spot-check. No way to verify byte-for-byte post-hoc, same caveat §22 already flagged for this class of var.
+
+**Deployed:** `npx vercel --prod` from `main` (`597ae2a`, PR #64 — docs-only, the §26 handoff update). Production's alias has changed since this doc last checked it — it's now `https://certifiedafrica.online` (a custom domain, not `certified-app-lime.vercel.app`; worth noting for future smoke-checks). Smoke-checked post-deploy: `/`, `/login`, `/staff/login`, `/verify`, `/pricing` all 200; `/dashboard/billing` 307 (expected — unauthenticated redirect to login).
+
+**Still open, flagged plainly:**
+1. **No real end-to-end Paystack charge has been run against the live key** — only the safe read-only verify call above. The actual first live payment (a real org buying real credits) is the true test of this; watch the first one closely, and check `/staff/finance/wallets`' stuck-pending-payments queue if it doesn't land.
+2. Everything Flutterwave-related (§20/§24/§25) is completely unchanged and unaffected by this — Flutterwave remains live-key-present-but-never-successfully-charged, a separate, already-flagged gap.
+3. `main`'s `brand-refresh-and-flutterwave-methods` branch (§25 — real seal/logo art, Opay/bank-account/virtual-account methods) is **still not merged, and therefore not part of this deploy** — production does not yet have that work. Don't assume it does just because a deploy just happened.
+4. The disposable test certificate from §25 (`CERT-32PXA-CW8J`, Phlem Media) is still unrevoked, unchanged from §26's own note.
+5. Paystack's dashboard webhook target/mode wasn't verified or reconfigured this session — worth confirming it's pointed at the live-mode endpoint before relying on webhook-driven confirmation rather than the billing-callback-page fallback.
 
 ---
 
@@ -295,6 +318,11 @@ the Vercel alias and `main` have diverged (alias is ahead); once PR #54 is
 actually merged, `main` will match what's already live, not the other way
 around. Worth remembering next time this doc says "merged but not deployed"
 — check the alias, not just `main`, before assuming what's live.
+**Update (§27):** production is now served from a custom domain,
+**`https://certifiedafrica.online`**, not `certified-app-lime.vercel.app` —
+redeployed from `main` (`597ae2a`) the same session Paystack went live.
+`main` and production matched at that point; check both before assuming
+that's still true.
 
 **Supabase project**: `wvcvzeybvloamkkghckp` (hosted, not local — confirmed
 again this session that the Supabase CLI flat out can't run on this
