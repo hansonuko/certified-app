@@ -6,6 +6,7 @@ import { requireStaffSession } from '@/lib/auth/staff';
 import { can } from '@/lib/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { grantSignupBonusCredits } from '@/lib/payments/credits';
 import {
   applicationApprovedEmail,
   applicationMoreInfoEmail,
@@ -83,6 +84,13 @@ async function decide(applicationId: string, decision: Decision, reason: string)
     .eq('id', application.org_id);
 
   if (orgError) return { error: `Could not update organization: ${orgError.message}` };
+
+  // 10 free credits on first approval (user-requested policy, 2026-12-12)
+  // — best-effort, same "log and degrade" pattern as every other
+  // credits.ts call: a failure here shouldn't block the approval itself.
+  if (decision === 'approved') {
+    await grantSignupBonusCredits(createAdminClient(), application.org_id);
+  }
 
   const { error: applicationError } = await supabase
     .from('applications')
