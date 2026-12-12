@@ -35,7 +35,7 @@ Every service this project uses is on a free tier during build. Free tiers are f
 
 - Commit incrementally as work progresses through a phase — small, clearly-described commits, not one giant commit at the end.
 - Work on a feature branch per phase (e.g. `phase-3-brand-setup`), never directly on `main`.
-- Open a pull request once the phase is ready for review. **Never merge it.** Merging is always a separate, explicit decision — stop after opening the PR and wait for approval, regardless of how complete or low-risk the change looks.
+- Open a pull request once the phase is ready for review. Once the PR is open and its checks (typecheck/build/tests) are clean, it may be merged directly — this no longer requires a separate stop-and-wait step (changed 2026-12-12; the prior "never merge" rule held through PRs #57/#58).
 - **Deletion requires the user's explicit permission, granted twice, before it happens.** This covers any file, migration, component, or block of code — not just the destructive git operations (`reset --hard`, force-push, etc.) already covered by this assistant's general "executing actions with care" guidance. Propose the deletion and get a yes; then, immediately before actually removing it, confirm again rather than treating the earlier yes as still-standing cover. When the goal is "stop using this" rather than "this is dead code," prefer deactivating (a feature flag, an unregistered/unreferenced module left in place) over deleting — see the Flutterwave kill-switch in `lib/payments/` for the pattern.
 
 ## Stack conventions
