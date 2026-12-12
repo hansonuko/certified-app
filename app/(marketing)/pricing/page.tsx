@@ -15,7 +15,7 @@ export default async function PricingPage() {
 
       <Card className="flex max-w-xl flex-col gap-4">
         <div className="flex items-baseline gap-2">
-          <p className="font-display text-4xl text-certified-navy">$0</p>
+          <p className="font-display text-4xl text-certified-navy">&#8358;0</p>
           <p className="text-certified-muted">to register, get approved, and stay approved — always</p>
         </div>
         <ul className="flex flex-col gap-2 text-sm text-certified-ink">
