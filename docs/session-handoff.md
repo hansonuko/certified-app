@@ -5,22 +5,16 @@ verified, what's still open. Read this alongside `docs/build-phases.md`
 (the plan) before starting a new phase; this doc is the "what actually
 happened" complement to that plan.
 
-**Last updated:** 2026-09-10 — **PR #54 (§24, Flutterwave multi-method
-payments) has since merged to `main`** — this doc's previous update still
-called it "pending review"; `main` now sits at `a78bdf9`. This session
-picked up fresh from there with two unrelated pieces of work, both on branch
-`brand-refresh-and-flutterwave-methods`, not yet a PR — see §25: (1) the
-platform's gold seal and wordmark logo, previously hand-drawn code (SVG for
-the seal, styled text for the logo), replaced with real supplied artwork
-(`public/brand/certified-seal.png`, `certified-logo.png`) across every
-surface that renders either — certificate PDFs, the verification page, the
-site header/footer, marketing pages, directory profiles; (2) three more
-Flutterwave v4 payment methods — Opay, an instant NGN bank-account debit
-("pay with bank"), and dynamically generated virtual accounts for bank
-transfer — researched from Flutterwave's own OpenAPI reference this time
-(higher-confidence than §24's third-party cross-referencing), but, like
-everything else in this integration, still unverified against a live call.
-`tsc`/`build`/`test` (20/20) all clean on this branch as of this writing.
+**Last updated:** 2026-12-12 — **`main` now sits at `be3bd72` (PR #63)** —
+§25's `brand-refresh-and-flutterwave-methods` branch merged as PR #55 since
+the last update, and a full new session's worth of work has merged on top
+of it (PRs #56–#63) — see §26 for the complete account. **Vercel has
+deliberately NOT been redeployed** — the user explicitly asked to hold the
+deploy until the next session, so `main` is now well ahead of whatever's
+currently live on `certified-app-lime.vercel.app`. Next session: don't
+deploy as a side effect of anything else, and don't assume "finished on
+`main`" means "live" — confirm with the user first, same as always, but
+especially now given the gap.
 
 ---
 
@@ -175,6 +169,46 @@ Two unrelated pieces of work from the same session, picked up fresh after PR #54
 3. The actual live test (all three new methods, one each) still hasn't happened — same caveat as every method added in §24, now extended to these three.
 4. The disposable test certificate from piece 1 (`CERT-32PXA-CW8J`, Phlem Media) is real data on the hosted project — decide whether to revoke it or leave it.
 5. Not a PR yet — branch exists locally, `tsc`/`build`/`test` all clean, but this hasn't been opened for review per CLAUDE.md's git workflow.
+
+---
+
+## 26. Cloudinary migration, signup-bonus credits, a real email-deliverability bug, and full email/PDF rebranding (PRs #56–#63, all merged)
+
+One continuous session, eight merged PRs, touching almost every corner of the product. Git workflow note up front: partway through, the user explicitly changed CLAUDE.md's merge policy (PR #59) — PRs opened from here on **may be merged directly once checks pass**, no separate stop-and-wait step. That's a durable change to this doc's own governing rules, not a one-off exception — see the git-workflow section of CLAUDE.md itself for the current wording.
+
+**PR #56 (pre-existing, not built this session)** — `da7fda9`'s Flutterwave-deactivation kill-switch (already on `main` at session start, merged via GitHub UI outside this session). Only action taken here: fast-forwarded local `main`, deleted the now-merged `deactivate-flutterwave-public` branch (local + remote).
+
+**PR #57 — Cloudinary for public image uploads.** User-scoped decision (asked directly, multiple-choice): Cloudinary replaces Supabase Storage **only** for the public buckets (`org-brand-assets` logos/signatures, `trainee-photos`) — the private `application-documents` bucket (ID docs/proof-of-operation) stays on Supabase, untouched. New `lib/storage/cloudinary.ts` (server-only client config + `uploadBuffer()` helper, same secrets discipline as rule #3/#12); `brand-assets.ts`/`trainee-photos.ts` keep their existing `sharp` re-encode step (rule #8 unchanged) and just upload the resulting buffer to Cloudinary instead. Credentials obtained live via Chrome on the user's just-created Cloudinary account — first secret the user pasted didn't match the API key they gave (`api_secret mismatch` on a real `ping()` call), caught and corrected by revealing the real secret in the dashboard. Verified three ways before wiring in: `ping()`, a real upload+`destroy()` round-trip, and a full live test through the actual dashboard UI (logo upload + a complete single-certificate issuance with a trainee photo, disposable test org, all cleaned up after — including the two real Cloudinary assets created).
+
+**PR #58 — Removed the public staff-login link.** User's explicit scoping: *remove*, not deactivate — `/staff/login` and everything behind it stays exactly as-is, only the "Staff member? Staff sign in" link on the public issuer login page (`app/(auth)/login/LoginForm.tsx`) is gone.
+
+**PR #59 — Git merge policy change.** Covered above.
+
+**PR #60 — Signup bonus: 10 free certificate credits on first approval.** Migration `0038`: `organizations.signup_bonus_granted_at` (idempotency flag) + `grant_signup_bonus_credits()`, a `SECURITY DEFINER` function following the exact 0030/0032 pattern — grants and flags-as-granted in one `UPDATE`, so a retried call can never double-grant. Wired into the two paths that take an org from not-yet-approved to approved for the *first* time (`applications/[id]/actions.ts`'s `decide()`, `organizations/new/actions.ts`'s `createOrganizationManually()`) — deliberately not suspend/reinstate. **Migration applied to the hosted project by the user directly** (same hand-paste-into-SQL-Editor process as always); verified live with a disposable test org taken through the real approval action — 10 credits landed, one `signup_bonus` ledger row, a second grant attempt correctly no-op'd.
+
+**PR #61 — Made the signup-bonus amount admin-configurable.** Migration `0039`: new `platform_settings` singleton table (`id boolean primary key default true` trick), `signup_bonus_credits` column, admin-only RLS. `grant_signup_bonus_credits()` now reads the quantity from this table via `coalesce(p_quantity, setting)` — same `(uuid, integer)` signature as `0038`, so a plain `CREATE OR REPLACE`, no function drop. New editable section on `/staff/settings` (gated `manage_system_settings`, admin-only — a platform policy knob, not `manage_billing`'s per-transaction pricing). Verified live: changed the setting to 25 via the real RPC path, confirmed a fresh org's grant picked up 25, reset back to 10 afterward.
+
+**PR #62 — Fixed a real signup bug, the thing that kicked off everything below.** User report: someone signed up, saw "Check your email," no email ever arrived. Root cause, confirmed via the hosted project's Auth → Users list (no new unconfirmed row existed) and `@supabase/auth-js`'s own `signUp()` docstring: with "Confirm email" enabled, re-signing-up an *already-registered, already-confirmed* email returns a normal-looking success response — no error, no email sent, an obfuscated user object with an empty `identities` array — Supabase's own anti-enumeration behavior. `SignupForm.tsx` had no way to tell this apart from a genuine new signup. Fix: check `data.user.identities.length === 0` and show "An account with this email already exists" instead of the check-email screen.
+
+**Everything after PR #62 — the email-deliverability investigation it surfaced, snowballing into a full rebrand (culminating in PR #63, but see below for what's dashboard-only and not in that diff):**
+- Checking the above bug also surfaced a *second*, real, separate problem: Supabase Auth's custom SMTP was off (using its own shared, rate-limited default mailer), and the Resend account backing the app's other emails had **zero verified sending domains** — meaning production emails (application decisions, claim links, staff invites) were likely failing for any real external recipient too, not just signup confirmations.
+- **Domain verified live**: `certifiedafrica.online` (user-provided, already on Cloudflare nameservers) added to Resend; DKIM TXT + two SPF CNAMEs (`rsend`, `send`, both set DNS-only/unproxied — proxying breaks SPF) + a DMARC TXT added directly in Cloudflare's dashboard; verification triggered and confirmed via Resend's API, then proven with a real `delivered` test send.
+- **Supabase custom SMTP wired to Resend**: `smtp.resend.com:465`, username `resend`, password = `RESEND_API_KEY`. First attempt failed (`Error sending confirmation email`) — root-caused via Supabase's own Auth Logs (not guesswork): Resend itself rejected the test send because it used a fake `@example.com` recipient (Resend blocks that by design) — the SMTP relay, TLS, and credentials were correct the whole time. Re-verified with a real Gmail `+alias` address: a genuine `signUp()` call delivered a fully-rendered confirmation email end-to-end. `RESEND_FROM_EMAIL` updated (`.env.local`/`.env.example`) from the long-standing `no-reply@yourdomain.com` placeholder to `"Certified Africa <no-reply@certifiedafrica.online>"`.
+- **PR #63 — full email/PDF rebrand**, user-requested ("design the email templates for signups, add reset password, and all the basic emails by user, including certificate email templates"):
+  - New shared `lib/email/layout.ts` (navy-gradient header + logo, gold accent bar, white card body, muted footer — matches `docs/design-system.md` tokens) and `escapeHtml()`/`emailButton()` helpers, replacing five duplicated `escapeHtml()` copies across `lib/email/*-templates.ts`. Every existing template file (`application`, `claim`, `contact`, `organization`, `staff`) rewritten onto it.
+  - New `lib/email/certificate-templates.ts` (`certificateIssuedEmail`) — certificate issuance had **zero** trainee notification before this; wired into both issuance paths (`app/dashboard/programs/[id]/issue/actions.ts`, `lib/bulk-issuance/processor.ts`), best-effort, linking to the public `/verify/[public_id]` page rather than a raw storage URL.
+  - New issuer-side password-reset flow (`app/(auth)/login/forgot-password`, `.../reset-password`) — issuers had **no self-serve recovery at all** before this (only staff did). Mirrors the staff flow, styled for the public surface; added a "Forgot password?" link to the issuer `LoginForm`.
+  - **All 9 Supabase Auth email templates rebuilt directly in the Supabase dashboard** (Confirm signup, Invite user, Magic Link/OTP, Change Email Address, Reset Password, Reauthentication, plus — final round, after PR #63 had already merged — the three Security-section notifications: Password changed, Email changed, Phone changed, which were off by default and are now enabled and branded). **These are dashboard-only, not in git** — Supabase has no template-as-code export. Sign-in-method-linked/removed and MFA-method-added/removed notifications remain off, untouched, out of scope.
+  - **Contrast bug, caught by the user mid-build**: the logo `<img>`'s alt-text (shown when a client blocks remote images, e.g. Outlook by default) rendered in default black text directly on the navy header — unreadable. Fixed with an explicit `color:#FFFFFF` style on the `<img>` tag itself, applied to `lib/email/layout.ts` and re-typed into all 9 dashboard templates.
+  - **User then asked to check "all the templates" for the same bug class** — found it for real in the certificate PDF templates (`lib/certificates/templates/`): `block`/`frame`/`ribbon`/`angle`/`wave` hardcode white/near-white text on top of `brand.primaryColor`, a free-form hex color the issuer picks in the brand wizard (validated only as "is a hex color," never for contrast) — a light brand color made that text invisible. `frame`'s "CERTIFICATE OF COMPLETION" heading and `monogram`'s circle initials had the mirror case (`primaryColor` used *as* the text color against the page's own white background). Fixed with a new `lib/certificates/contrast.ts` (relative-luminance, WCAG formula) — `readableTextColor()`/`readableMutedTextColor()` for the panel case, `readableAccentColor()` for the inverse. **Verified by actually rendering real PDFs** (not just reasoning about the math) with both a light test color (`#F5E6B8`) and the original dark navy, via a throwaway `vitest` test importing `renderToFile` directly (`tsx`'s own ESM loader chokes on `@react-pdf/hyphenate`'s subpath export, `vitest`'s transform doesn't), read back visually with the `Read` tool's native PDF support — confirmed genuinely broken before, fixed after, no regression on the dark case.
+
+**Verified, cumulatively, across all of the above:** `npx tsc --noEmit` clean after every single change (checked constantly, not just at the end). Every live-infrastructure claim above was independently confirmed via a real API call or a real rendered artifact, not assumed — Cloudinary upload, Resend domain verification + real delivered sends, Supabase SMTP + a real delivered signup email, the signup-bonus credit grant at two different configured amounts, the certificate PDF contrast fix. Every disposable test account/org/trainee/certificate/Cloudinary asset created along the way was deleted afterward — nothing live was left behind except the intentional, durable config changes (the Resend domain, the Supabase SMTP settings, the 9 dashboard email templates, `platform_settings` row).
+
+**Still open, not silently dropped:**
+1. **Not deployed to Vercel — user explicitly asked to hold until next session.** `main` (`be3bd72`) is well ahead of whatever's currently live. Don't deploy without asking first.
+2. Sign-in-method-linked/removed and MFA-method-added/removed Supabase notification templates remain off and unbranded — only the three the user specifically named (password/email/phone changed) were turned on.
+3. `payment_currency_rates`' placeholder FX rates (flagged since §20) and the Flutterwave live-untested status (§24/§25) are both unchanged by this session — unrelated work, still open from before.
+4. The disposable test certificate from §25 (`CERT-32PXA-CW8J`, Phlem Media) was still never revoked as of this writing, unless handled in a session not reflected in this doc.
 
 ---
 
