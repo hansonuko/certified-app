@@ -235,6 +235,30 @@ Picked up fresh at the start of a new conversation (handoff re-read first, per t
 
 ---
 
+## 28. Stale production app URL fixed; Cron auth fixed to fail closed (same session, after §27)
+
+Picked up directly from the user asking to "check on" the long-flagged `CRON_SECRET` gap and "scope proper configuration and build it." Turned up a more urgent, directly-connected bug first.
+
+**A real, live bug found before touching Cron at all**: production's `NEXT_PUBLIC_APP_URL` was still `https://certified-app-lime.vercel.app` — and that URL had **stopped resolving entirely** (a live TCP connection to it timed out; `certifiedafrica.online` responded fine from the same network, same moment), apparently superseded when the custom domain was added. This wasn't just stale, it was actively broken for real users: every certificate's QR/verify link and — more urgently, given §27 — the live Paystack checkout's post-payment `callback_url` were both being built from this dead URL. Flagged to the user immediately, confirmed before fixing anything else. **Fixed**: Vercel production env var updated to `https://certifiedafrica.online`, redeployed (`dpl_AjSGuxz674S5yUVbBjkG5Fpz9zeD`). `docs/launch-checklist.md` item #2 updated to reflect this — that item had explicitly deferred this exact fix pending a Vercel-vs-Netlify hosting decision, which looks resolved now that a real custom domain is attached to the Vercel project (inferred from the domain's presence, not an explicit statement — flagged as worth a quick confirm with the user, not asserted as certain).
+
+**Cron auth — the originally-requested item.** `app/api/cron/process-bulk-issuance/route.ts`'s auth check was fail-*open*: `if (secret) { check it }` meant an unset `CRON_SECRET` (true in production this whole time — confirmed via `vercel env ls`, no such var existed at all) skipped the check entirely, not just "less secure." Concretely, this is the route that calls `advanceJob()` (`lib/bulk-issuance/processor.ts`) — real certificate issuance, real credit spend, real trainee emails — on whatever job happens to be oldest-`pending`/`processing`. An unauthenticated outsider who found the URL could trigger that work on demand, repeatedly, for any org's queued batch, and the response body echoed back `jobId` and per-tick results to them. **Fixed**: the check now fails *closed* — `if (!secret || authHeader !== \`Bearer ${secret}\`) return 401` — matching the exact discipline `app/api/webhooks/flutterwave` already uses for its own unset-secret case (reject everything, not "trust everything").
+
+**What was done:**
+- Generated a fresh `CRON_SECRET` (`openssl rand -hex 32`, same method as every other locally-generated secret in this project) and added it to `.env.local`.
+- Rewrote the route's auth check (above) and its header comment to state the fail-closed behavior and *why* (real issuance work, not a read-only endpoint).
+- Updated `.env.example`'s `CRON_SECRET` comment — previously said "leaving this blank disables the auth check entirely (fine for local dev, never for production)"; now states plainly that the route fails closed and the var must be set (both locally and on Vercel) for the Cron job to run at all.
+- Updated `docs/launch-checklist.md` item #3 to match — code-side fix done, Vercel-side not yet done (see below).
+
+**Verified**: `npx tsc --noEmit` and `npm test` (20/20) both clean. Started a real local dev server and hit the route directly three ways: no `Authorization` header → `401`; header with a wrong value → `401`; header with the real `CRON_SECRET` → `200 {"message":"No pending bulk-issuance jobs."}` (correctly reached the real logic). Dev server stopped afterward.
+
+**Deliberately not yet done — flagged plainly rather than assumed finished:**
+1. **`CRON_SECRET` is not yet set on Vercel.** Because the fix is fail-closed, this has a real consequence: once this code is deployed, the actual daily Vercel Cron invocation will itself start getting `401`'d until the same secret value is set in Vercel's Production env vars. Net security posture is still strictly better (fail-closed-but-temporarily-inert beats fail-open-and-exploitable), and the opportunistic page-view trigger (`advanceJob()` called directly from the job-status page, not through this HTTP route) is completely unaffected either way — but Cron itself won't functionally run again until this is set.
+2. **This fix is not yet deployed** — `.env.local`/code changes only, sitting on `main` locally as of this writing (not yet committed either, pending the user's usual review). Needs: set `CRON_SECRET` on Vercel (Production) with the same anti-BOM `printf` discipline (§22), then redeploy — both ideally in the same pass so the gap between "code deployed" and "secret configured" is as short as possible.
+3. Worth a quick check of `certificates`/`payments` rows created between the custom domain going live and the `NEXT_PUBLIC_APP_URL` fix landing (§2, above) — any created in that window may carry a dead URL baked in permanently (rule #4 — can't be fixed after the fact).
+4. The Vercel-vs-Netlify hosting question `docs/launch-checklist.md` was explicitly waiting on is inferred-resolved, not confirmed — worth a direct question to the user rather than treating every item in that doc as unblocked on the strength of inference alone.
+
+---
+
 ## 1. Where things stand
 
 | Phase | Status | PR | Notes |
@@ -391,7 +415,7 @@ blank in `.env.local`, script refuses to run again regardless.
 | `RESEND_API_KEY` / `RESEND_FROM_EMAIL` | ✅ set, still **mocked to console outside production** (`lib/email/send.ts`) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | ❌ **still empty**. `/verify` and the contact relay both run on in-memory rate limiters (`lib/rate-limit/verify-limiter.ts`, `lib/rate-limit/contact-limiter.ts`) behind a `RateLimiter` interface real Upstash can drop into later |
 | `ADMIN_BOOTSTRAP_SECRET` | ❌ empty (intentional) |
-| `CRON_SECRET` | ❌ empty locally (fine for dev — the Cron route's auth check no-ops when unset) — **must be set before a real Vercel deploy**, see above |
+| `CRON_SECRET` | ✅ set locally (§28) — the route now fails *closed* when unset rather than no-op'ing. **Not yet set on Vercel** — production Cron will 401 until it is, see §28 |
 
 **Not configured at all**: Google OAuth (unchanged from before).
 

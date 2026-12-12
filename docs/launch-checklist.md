@@ -8,14 +8,25 @@ later, deliberate pass. Check this before any real production launch.
 
 ---
 
-## Blocked on the hosting/domain decision
+## Blocked on the hosting/domain decision — **appears resolved, 2026-12-12**
 
-The user is weighing a **Vercel → Netlify** move, and the site isn't yet
-on its real custom domain (still `certified-app-lime.vercel.app`). Several
-things below are genuinely host/domain-bound — doing them now against a
-host and domain that might not be final risks a second pass later. See
-this doc's own bottom section for the fuller reasoning on why this is a
-sound call, not just caution for its own sake.
+**Update:** the real custom domain, `certifiedafrica.online`, is now live
+as the Vercel project's production alias (added as a domain ~2026-12-11,
+confirmed serving production traffic 2026-12-12) — the host/domain
+question this section was blocked on looks settled in Vercel's favor,
+inferred from the domain actually being attached there rather than from
+an explicit "we're staying on Vercel" statement. Worth a quick confirm
+with the user before treating this as fully final, but items below are
+no longer blocked on an *unknown* domain — see each item's own update.
+
+Original framing, kept for context: the user was weighing a **Vercel →
+Netlify** move, and the site wasn't yet on its real custom domain (still
+`certified-app-lime.vercel.app`, which has since stopped resolving
+entirely — superseded by the custom domain, not just unused). Several
+things below were genuinely host/domain-bound — doing them before the
+host and domain were final risked a second pass later. See this doc's own
+bottom section for the fuller reasoning on why deferring was a sound
+call, not just caution for its own sake.
 
 ### 1. Flutterwave webhook setup
 **Why it matters:** virtual-account bank-transfer payments (`lib/payments/
@@ -40,27 +51,39 @@ callback page's own `getCharge()` poll), just less resiliently.
 here needs redoing if the host changes, only step 1's URL field. This is
 a cheap follow-up edit, not a full redo.
 
-### 2. `NEXT_PUBLIC_APP_URL`-dependent production issuance
-**Why it matters, beyond the webhook:** every certificate's QR code and
+### 2. `NEXT_PUBLIC_APP_URL`-dependent production issuance — **fixed, 2026-12-12**
+**Why it mattered, beyond the webhook:** every certificate's QR code and
 `/verify/{id}` link is generated **once, at issuance time**, from
 whatever `NEXT_PUBLIC_APP_URL` is set to then — and per `CLAUDE.md` rule
-#4, certificates store snapshots, never live references. A certificate
-issued today against `certified-app-lime.vercel.app` has that URL baked
-into its QR code **permanently** — switching domains later doesn't
-retroactively fix already-issued certificates unless the old domain is
-kept alive as a redirect forever.
+#4, certificates store snapshots, never live references. Production's
+`NEXT_PUBLIC_APP_URL` was found still pointing at `certified-app-lime.
+vercel.app` — which by this date had **stopped resolving at all**
+(superseded by the `certifiedafrica.online` custom domain, confirmed via
+a live connection timeout, not just staleness) — meaning real certificate
+QR codes, verify links, *and* the just-activated live Paystack checkout's
+post-payment redirect were all pointing at a dead URL. **Fixed**: Vercel
+production env var updated to `https://certifiedafrica.online`,
+redeployed, confirmed live.
 
-**Recommendation:** treat real (non-test) certificate issuance, not just
-the webhook, as blocked on the domain being final. Test/disposable
-issuance against the current Vercel URL is fine (it already happens
-routinely per `docs/session-handoff.md`'s disposable-test-org pattern) —
-just don't let real trainee certificates go out on a URL that's expected
-to change.
+**Still worth checking**: any certificate issued, or Paystack payment
+completed, in the window between the custom domain going live and this
+fix landing may have a dead URL baked in — worth a quick look at
+`certificates`/`payments` rows created in that window if it matters.
 
-### 3. `CRON_SECRET`
-Still unset on Vercel (`docs/session-handoff.md` §2) — the bulk-issuance
-cron route's auth currently no-ops. Worth setting properly as part of
-whichever host's final production hardening pass, not before.
+### 3. `CRON_SECRET` — **code fixed, Vercel not yet updated**
+Was unset on Vercel (`docs/session-handoff.md` §2) — the bulk-issuance
+cron route's auth was no-op'ing (fail-*open*) rather than rejecting
+requests, meaning an unauthenticated caller could trigger real
+certificate issuance (real credit spend, real emails) on whatever job
+happened to be oldest-pending. **Fixed in code**: the route now fails
+*closed* — rejects every request when `CRON_SECRET` is unset, instead of
+skipping the check — generated and set locally
+(`.env.local`/`.env.example`), verified against a local dev server (no
+header → 401, wrong secret → 401, correct secret → processes normally).
+**Not yet set on Vercel** — until it is, the *production* Cron job itself
+will start getting rejected too (same fail-closed logic applies there).
+Set `CRON_SECRET` on Vercel (Production) and redeploy before relying on
+the Cron job to actually advance a bulk-issuance batch in production.
 
 ---
 
