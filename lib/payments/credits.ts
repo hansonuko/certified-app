@@ -45,6 +45,24 @@ export async function adjustCertificateCreditsManual(
   return { balance: data as number };
 }
 
+/**
+ * 10 free credits (docs/session-handoff.md-worthy policy, user-requested
+ * 2026-12-12), granted once — the first time an org is approved. Idempotent
+ * via organizations.signup_bonus_granted_at (migration 0038); calling this
+ * again for an org that already has one is a safe no-op (returns null),
+ * never a double-grant. Only call this from the code paths that take an
+ * org from not-yet-approved to approved for the first time, never from
+ * suspend/reinstate.
+ */
+export async function grantSignupBonusCredits(admin: SupabaseClient, orgId: string): Promise<number | null> {
+  const { data, error } = await admin.rpc('grant_signup_bonus_credits', { p_org_id: orgId });
+  if (error) {
+    console.error('grant_signup_bonus_credits failed:', error.message);
+    return null;
+  }
+  return data as number | null;
+}
+
 export async function addCertificateCredits(
   admin: SupabaseClient,
   params: {

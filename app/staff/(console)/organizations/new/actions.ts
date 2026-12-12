@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireStaffSession } from '@/lib/auth/staff';
 import { can } from '@/lib/permissions';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { grantSignupBonusCredits } from '@/lib/payments/credits';
 import { uploadApplicationDocument } from '@/lib/storage/application-documents';
 import { generateOrgSlug } from '@/lib/slug';
 import { pickAccountManagerForAssignment } from '@/lib/staff/assign-account-manager';
@@ -185,6 +186,12 @@ export async function createOrganizationManually(_prev: ManualOrgState, formData
     }
     return { error: `Could not create the organization: ${orgError?.message ?? 'unknown error'}` };
   }
+
+  // 10 free credits on first approval (user-requested policy, 2026-12-12)
+  // — this path creates the org already-approved, so this is that org's
+  // one and only approval moment. Best-effort, same "log and degrade"
+  // pattern as every other credits.ts call.
+  await grantSignupBonusCredits(admin, org.id);
 
   const { error: auditError } = await admin.from('audit_log').insert({
     actor_id: userId,
