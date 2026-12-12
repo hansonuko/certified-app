@@ -67,6 +67,55 @@
   --certified-warning: 251 191 36;
 }
 
+/*
+ * Native form-control contrast fix (docs/session-handoff.md §30). Tailwind's
+ * preflight resets `color: inherit` on input/select/textarea but never
+ * touches background — so any instance that doesn't explicitly set its own
+ * background (several across the app never did) keeps the browser's native
+ * light background while its text inherits the ambient --certified-ink
+ * color, which in dark mode is near-white. Result: near-white text on a
+ * native white control, i.e. invisible. This is a safe global fallback, not
+ * an override — a plain element selector loses to any component's own
+ * Tailwind background/text utility class (higher specificity), so inputs
+ * that already style themselves (e.g. components/marketing/PlatformContactForm.tsx's
+ * dark:bg-white/[0.04] glass treatment) are completely unaffected.
+ *
+ * `color-scheme` additionally fixes native chrome no Tailwind class can ever
+ * reach: a <select>'s own open dropdown listbox, date-picker popups, and
+ * scrollbars — without it, Chromium's per-element "guess the right native
+ * dark appearance" heuristic is inconsistent (a plain text <input> often
+ * gets auto-dark-styled, a <select> trigger often doesn't), which is exactly
+ * why this bug was visible on some fields and not others.
+ */
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+input[type='text'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+input[type='tel'],
+input[type='search'],
+input[type='date'],
+select,
+textarea {
+  background-color: rgb(var(--certified-surface));
+  color: rgb(var(--certified-ink));
+}
+
+/* Checkboxes/radios ("selection boxes") default to a stark native white
+   square against a dark surface — ties their checked-state fill to the
+   brand color instead of the browser default blue. */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: rgb(var(--certified-navy));
+}
+
 /* --certified-border reuses pure white channels above specifically so the
    handful of `border-certified-border/NN` opacity call sites (glass panels)
    read as "a soft white hairline at NN% opacity" rather than a flat gray
